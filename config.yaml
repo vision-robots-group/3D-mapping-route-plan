@@ -1,0 +1,50 @@
+experiments:
+  exp_name: exp1  # Folder name under maps/2D
+
+mapping:  # LiDAR mapping settings
+  rosbag:  # Recording playback
+    path: rosbags/visualisationlab_v5.mcap  # Input recording
+    storage: mcap  # Bag storage format
+    rate: 0.5  # Playback speed multiplier
+    read_ahead_queue_size: 200  # Messages buffered ahead
+  slam_toolbox:  # SLAM node parameters
+    use_sim_time: true  # Use the replay clock
+    scan_topic: /scan  # LiDAR scan topic
+    odom_frame: odom  # Odometry frame
+    base_frame: base_footprint  # Rover base frame
+    map_frame: map  # Global map frame
+    transform_publish_period: 0.0  # Map-to-odom TF period (s, 0 disables)
+    resolution: 0.05  # Map cell size (m)
+    map_update_interval: 5.0  # Map update interval (s)
+    minimum_travel_distance: 0.5  # Scan matching distance threshold (m)
+    minimum_travel_heading: 0.5  # Scan matching turn threshold (rad)
+  save:  # Saved map settings
+    topic: /map  # Occupancy grid to save
+    image_format: png  # Map image format
+    mode: trinary  # Free, occupied, or unknown
+    free_thresh: 0.25  # Free-cell cutoff when saving
+    occupied_thresh: 0.65  # Occupied-cell cutoff when saving
+
+navigation:  # Rover navigation settings
+  use_localization: amcl  # Localization method
+  use_localplan: dwa  # Local planner choice
+  use_sim_time: false  # Use the ROS clock topic
+  use_rviz: false  # Launch RViz with Nav2
+  recorder:  # Path recording settings
+    map_topic: /map  # Occupancy grid to plot
+    plan_topic: /plan  # Nav2 planned path topic
+    pose_topic: /amcl_pose  # Estimated rover pose topic
+    frame: map  # Frame to record
+
+route_planning:  # Offline planner comparison
+  map_thresholds:  # Occupancy cutoffs when loading
+    free_thresh: 0.19  # Free cutoff, keeps gray unknown
+    occupied_thresh: 0.65  # Occupied cutoff when loading
+  start: [1.245, 0.775]  # Start in map coordinates (m)
+  goal: [4.095, 3.825]  # Goal in map coordinates (m)
+  robot_width_m: 0.36  # Circular footprint diameter (m)
+  clearance_m: 0.04  # Extra distance from obstacles (m)
+  navfn:  # Nav2 costmap and planner settings
+    goal_tolerance: 0.0  # Allowed goal offset (m)
+    inflation_radius: 0.30  # Obstacle cost radius (m)
+    cost_scaling_factor: 3.0  # How quickly obstacle cost falls

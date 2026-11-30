@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import csv
 import math
 from pathlib import Path
@@ -10,30 +11,34 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.utilities import remove_ros_args
+import yaml
 
 
 class PathRecorder(Node):
-    def __init__(self):
+    def __init__(self, settings, output):
         super().__init__('maze_path_recorder')
-        self.output = Path(self.declare_parameter('output', 'maps/2D/maze_path.png').value)
+        self.output = output
+        self.frame = settings['frame']
         self.grid = None
         self.plans = []
         self.trajectory = []
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.create_subscription(OccupancyGrid, '/map', self.on_map, latched)
-        self.create_subscription(PathMsg, '/plan', self.on_plan, 10)
-        self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self.on_pose, latched)
+        self.create_subscription(OccupancyGrid, settings['map_topic'], self.on_map, latched)
+        self.create_subscription(PathMsg, settings['plan_topic'], self.on_plan, 10)
+        self.create_subscription(PoseWithCovarianceStamped, settings['pose_topic'], self.on_pose, latched)
 
     def on_map(self, message):
-        self.grid = message
+        if message.header.frame_id == self.frame:
+            self.grid = message
 
     def on_plan(self, message):
-        if message.header.frame_id == 'map' and message.poses:
+        if message.header.frame_id == self.frame and message.poses:
             points = [(pose.pose.position.x, pose.pose.position.y) for pose in message.poses]
             self.plans.append((self.timestamp(message), points))
 
     def on_pose(self, message):
-        if message.header.frame_id == 'map':
+        if message.header.frame_id == self.frame:
             point = message.pose.pose.position
             self.trajectory.append((self.timestamp(message), point.x, point.y))
 
@@ -95,10 +100,21 @@ class PathRecorder(Node):
 
 
 def main():
+    parser = argparse.ArgumentParser(description='Record the rover path and localization estimates.')
+    parser.add_argument('--config', type=Path, default=Path('config.yaml'))
+    args = parser.parse_args(remove_ros_args()[1:])
+    config = args.config.expanduser().resolve()
+    project = yaml.safe_load(config.read_text())
+    settings = project['navigation']['recorder']
+    name = project['experiments']['exp_name']
+    if not isinstance(name, str) or not name or Path(name).name != name or name in ('.', '..'):
+        parser.error('experiments.exp_name must be a single folder name.')
+    output = config.parent / 'maps' / '2D' / name / 'maze_path.png'
+
     rclpy.init()
-    node = PathRecorder()
+    node = PathRecorder(settings, output)
     try:
-        print('Recording /plan and /amcl_pose. Press Ctrl+C after navigation to save')
+        print(f"Recording {settings['plan_topic']} and {settings['pose_topic']}. Press Ctrl+C to save.")
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         node.save()
