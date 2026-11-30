@@ -1,0 +1,3 @@
+rosbags/*
+maps/2D/*.csv
+maps/3D/*.csv
