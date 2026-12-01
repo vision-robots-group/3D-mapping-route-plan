@@ -1,6 +1,2 @@
 rosbags/*
-maps/2D/*.csv
-maps/2D/*/route_paths.csv
-maps/2D/*/route_metrics.csv
-maps/2D/*/maze_path.csv
-maps/3D/*.csv
+maps/2D/exp_*/

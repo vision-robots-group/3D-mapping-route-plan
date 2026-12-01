@@ -1,5 +1,5 @@
 experiments:
-  exp_name: exp1  # Folder name under maps/2D
+  exp_name: exp_tune_radius20_decay6  # Folder name under maps/2D
 
 mapping:  # LiDAR mapping settings
   rosbag:  # Recording playback
@@ -42,9 +42,11 @@ route_planning:  # Offline planner comparison
     occupied_thresh: 0.65  # Occupied cutoff when loading
   start: [1.245, 0.775]  # Start in map coordinates (m)
   goal: [4.095, 3.825]  # Goal in map coordinates (m)
-  robot_width_m: 0.36  # Circular footprint diameter (m)
+  robot_width_m: 0.26  # Circular footprint diameter (m)
   clearance_m: 0.04  # Extra distance from obstacles (m)
+  soft_cost_weight: 2.0  # Penalty for high-cost cells
+  smoothing_trim_m: 0.25  # Shortcut tolerance and maximum corner trim (m)
   navfn:  # Nav2 costmap and planner settings
     goal_tolerance: 0.0  # Allowed goal offset (m)
-    inflation_radius: 0.30  # Obstacle cost radius (m)
-    cost_scaling_factor: 3.0  # How quickly obstacle cost falls
+    inflation_radius: 0.20  # Obstacle cost radius (m)
+    cost_scaling_factor: 6.0  # How quickly obstacle cost falls
