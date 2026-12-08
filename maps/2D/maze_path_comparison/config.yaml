@@ -1,0 +1,53 @@
+experiments:
+  exp_name: exp_tune_radius20_decay6
+mapping:
+  rosbag:
+    path: rosbags/visualisationlab_v5.mcap
+    storage: mcap
+    rate: 0.5
+    read_ahead_queue_size: 200
+  slam_toolbox:
+    use_sim_time: true
+    scan_topic: /scan
+    odom_frame: odom
+    base_frame: base_footprint
+    map_frame: map
+    transform_publish_period: 0.0
+    resolution: 0.05
+    map_update_interval: 5.0
+    minimum_travel_distance: 0.5
+    minimum_travel_heading: 0.5
+  save:
+    topic: /map
+    image_format: png
+    mode: trinary
+    free_thresh: 0.25
+    occupied_thresh: 0.65
+navigation:
+  use_localization: amcl
+  use_localplan: dwa
+  use_sim_time: false
+  use_rviz: false
+  recorder:
+    map_topic: /map
+    plan_topic: /plan
+    pose_topic: /amcl_pose
+    frame: map
+route_planning:
+  map_thresholds:
+    free_thresh: 0.19
+    occupied_thresh: 0.65
+  start:
+  - 1.245
+  - 0.775
+  goal:
+  - 4.095
+  - 3.825
+  robot_width_m: 0.26
+  clearance_m: 0.04
+  soft_cost_weight: 2.0
+  smoothing_trim_m: 0.25
+  navfn:
+    goal_tolerance: 0.0
+    inflation_radius: 0.2
+    cost_scaling_factor: 6.0
