@@ -77,7 +77,7 @@ ros2 launch "$PWD/navigation.launch.py"
 cd ~/3D-mapping-route-plan
 sudo apt update
 sudo apt install python3-colcon-common-extensions ros-humble-ament-cmake \
-  python3-pil python3-yaml ros-humble-rviz2
+  python3-pil python3-yaml ros-humble-rviz2 ros-humble-nav2-msgs ros-humble-tf2-ros-py
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install --packages-select navigation_2d_pkg
 source install/setup.bash
@@ -95,6 +95,105 @@ source /opt/ros/humble/setup.bash
 read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
 export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0
 rviz2
+```
+
+### Plan and follow a smoothed Dijkstra route on the rover
+
+The planner reads `route_planning.map` from `config.yaml`. The default `maps/2D/maze_path_comparison/maze.yaml` describes the saved `maze.png`, including its origin and resolution. Edit `route_planning.start` and `route_planning.goal` as `[x, y]` in map-frame metres. The defaults are the red marker at `[3.395, -0.475]` and the blue marker at `[1.195, -0.225]`. The planner uses the centre of each selected map cell and reports an error if either cell is outside known free space or fails the clearance check.
+
+**Laptop terminal 1 — Plan offline**
+
+```bash
+cd ~/3D-mapping-route-plan
+sudo apt update
+sudo apt install python3-colcon-common-extensions ros-humble-ament-cmake \
+  python3-numpy python3-scipy python3-pil python3-yaml \
+  ros-humble-nav2-msgs ros-humble-tf2-ros-py ros-humble-rviz2
+source /opt/ros/humble/setup.bash
+colcon build --symlink-install --packages-select route_planning_pkg navigation_2d_pkg
+source install/setup.bash
+ros2 run route_planning_pkg plan_route.py
+```
+
+This saves `planned_route.yaml` beside the map. Planning uses the configured obstacle inflation, clearance, soft costs, and smoothing directly on the saved image. Run the planning command again after changing the map or any route-planning setting. Keep this terminal for preview and execution.
+
+**Laptop terminal 2 — Start the course container**
+
+Connect the laptop and rover to the same network and stop any rosbag playback on the rover's ROS domain. Log into the Jetson.
+
+```bash
+read -rp 'Rover IP: ' ROVER_IP
+ssh "jetson@$ROVER_IP"
+```
+
+On the Jetson, run the following and leave the container running.
+
+```bash
+source ~/ugv_ws/ros2_humble.sh
+```
+
+**Laptop terminal 3 — Copy the map and start Nav2**
+
+```bash
+cd ~/3D-mapping-route-plan
+read -rp 'Rover IP: ' ROVER_IP
+REMOTE=/home/ws/ugv_ws/session1_navigation
+MAP_DIR=maps/2D/maze_path_comparison
+ssh -p 23 "root@$ROVER_IP" "mkdir -p '$REMOTE/$MAP_DIR'"
+scp -P 23 config.yaml src/2d_navigation_pkg/launch/navigation.launch.py "root@$ROVER_IP:$REMOTE/"
+scp -P 23 "$MAP_DIR/maze.yaml" "$MAP_DIR/maze.png" "root@$ROVER_IP:$REMOTE/$MAP_DIR/"
+ssh -p 23 "root@$ROVER_IP"
+```
+
+Inside the rover container, enter the ROS domain ID from the rover's label.
+
+```bash
+source /opt/ros/humble/setup.bash
+source /home/ws/ugv_ws/install/setup.bash
+read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
+export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0 UGV_MODEL=ugv_rover LDLIDAR_MODEL=ld19
+cd /home/ws/ugv_ws/session1_navigation
+ros2 launch "$PWD/navigation.launch.py" planning_thresholds:=true
+```
+
+This loads the configured map and occupancy thresholds used by the planner. If you select a different map, copy its YAML and referenced image to the corresponding location and restart the rover launch.
+
+**Laptop terminal 1 — Preview the planned route**
+
+Enter the same ROS domain ID and check that `/follow_path` has an action server.
+
+```bash
+read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
+export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0
+ros2 action info /follow_path
+ros2 run navigation_2d_pkg follow_path.py
+```
+
+**Laptop terminal 4 — Localize in RViz**
+
+```bash
+source /opt/ros/humble/setup.bash
+read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
+export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0
+rviz2
+```
+
+Set the fixed frame to `map`. Add **Map** on `/map` and **Path** on `/planned_route` with **Transient Local** durability. Add **LaserScan** on `/scan` with **Best Effort** reliability. Place the rover at the physical start, facing the first route segment. Set **2D Pose Estimate** at that pose and verify that the live scan lines up with the maze walls and the displayed route has room for the rover.
+
+**Laptop terminal 1 — Execute**
+
+Stop the preview with Ctrl+C and run the execution command with the rover's stop control ready.
+
+```bash
+ros2 run navigation_2d_pkg follow_path.py --execute
+```
+
+The sender checks the map and planning settings against the saved route, then checks that AMCL places the rover within 8 cm of the start. Nav2's `/follow_path` action tracks the supplied path. Ctrl+C requests cancellation. In RViz, **2D Goal Pose** starts a separate navigation task that computes its own path.
+
+To record the drive, open another laptop terminal in the repo, source ROS and the workspace, and set the same ROS domain. Start the recorder before execution and press Ctrl+C after the run. It writes `maze_path.png` and `maze_path.csv` in the experiment directory.
+
+```bash
+ros2 run navigation_2d_pkg record_path.py --ros-args -r /plan:=/planned_route
 ```
 
 ## Route planning and Nav2 comparison
