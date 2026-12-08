@@ -30,6 +30,7 @@ navigation:  # Rover navigation settings
   use_localplan: dwa  # Local planner choice
   use_sim_time: false  # Use the ROS clock topic
   use_rviz: false  # Launch RViz with Nav2
+  initial_pose: [3.395, -0.475, 90.0]  # AMCL start pose at the maze entrance: x, y (m), yaw (deg)
   recorder:  # Path recording settings
     map_topic: /map  # Occupancy grid to plot
     plan_topic: /plan  # Nav2 planned path topic

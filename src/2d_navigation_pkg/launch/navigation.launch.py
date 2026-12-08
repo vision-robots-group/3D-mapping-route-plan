@@ -1,9 +1,11 @@
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction,
+                            RegisterEventHandler, TimerAction)
 from launch.event_handlers import OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -32,6 +34,7 @@ def launch_navigation(context):
             on_shutdown=[OpaqueFunction(function=lambda _: temporary.cleanup())],
         )))
     rover_launch = Path(get_package_share_directory('ugv_nav')) / 'launch' / 'nav.launch.py'
+    x, y, yaw = settings['initial_pose'][0], settings['initial_pose'][1], math.radians(settings['initial_pose'][2])
     return actions + [
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(rover_launch)),
@@ -43,6 +46,13 @@ def launch_navigation(context):
                 'use_rviz': str(settings['use_rviz']).lower(),
             }.items(),
         ),
+        TimerAction(period=15.0, actions=[ExecuteProcess(cmd=[
+            'ros2', 'topic', 'pub', '--times', '5', '-r', '1', '/initialpose',
+            'geometry_msgs/msg/PoseWithCovarianceStamped',
+            f"{{header: {{frame_id: map}}, pose: {{pose: {{position: {{x: {x}, y: {y}}}, "
+            f"orientation: {{z: {math.sin(yaw / 2)}, w: {math.cos(yaw / 2)}}}}}, "
+            f"covariance: [0.01,0,0,0,0,0, 0,0.01,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.02]}}}}",
+        ])]),
     ]
 
 
