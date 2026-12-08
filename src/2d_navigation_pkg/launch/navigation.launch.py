@@ -4,8 +4,7 @@ from tempfile import TemporaryDirectory
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction,
-                            RegisterEventHandler, TimerAction)
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler
 from launch.event_handlers import OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -20,39 +19,45 @@ def launch_navigation(context):
     planning_thresholds = LaunchConfiguration('planning_thresholds').perform(context) == 'true'
     map_path = (Path(override).expanduser().resolve() if override
                 else config.parent / 'maps' / '2D' / project['experiments']['exp_name'] / 'maze.yaml')
-    actions = []
+    temporary = TemporaryDirectory(prefix='maze-navigation-')
+    actions = [RegisterEventHandler(OnShutdown(on_shutdown=[OpaqueFunction(function=lambda _: temporary.cleanup())]))]
     if planning_thresholds:
         if not override:
             map_path = config.parent / project['route_planning']['map']
         metadata = yaml.safe_load(map_path.read_text())
         metadata['image'] = str(map_path.parent / Path(metadata['image']).expanduser())
         metadata.update(project['route_planning']['map_thresholds'])
-        temporary = TemporaryDirectory(prefix='maze-navigation-')
         map_path = Path(temporary.name) / 'maze.yaml'
         map_path.write_text(yaml.safe_dump(metadata))
-        actions.append(RegisterEventHandler(OnShutdown(
-            on_shutdown=[OpaqueFunction(function=lambda _: temporary.cleanup())],
-        )))
-    rover_launch = Path(get_package_share_directory('ugv_nav')) / 'launch' / 'nav.launch.py'
-    x, y, yaw = settings['initial_pose'][0], settings['initial_pose'][1], math.radians(settings['initial_pose'][2])
+
+    # Nav2 settings from the repo, with the start pose and speeds from config.yaml.
+    params = yaml.safe_load((Path(__file__).resolve().parent.parent / 'params' / 'nav2_params.yaml').read_text())
+    x, y, yaw = settings['initial_pose']
+    params['amcl']['ros__parameters']['initial_pose'] = {'x': float(x), 'y': float(y), 'z': 0.0, 'yaw': math.radians(yaw)}
+    linear, angular = float(settings['speed']['linear']), float(settings['speed']['angular'])
+    follow = params['controller_server']['ros__parameters']['FollowPath']
+    follow['desired_linear_vel'] = linear
+    follow['rotate_to_heading_angular_vel'] = angular
+    smoother = params['velocity_smoother']['ros__parameters']
+    smoother['max_velocity'] = [linear, 0.0, angular]
+    smoother['min_velocity'] = [-linear, 0.0, -angular]
+    params_path = Path(temporary.name) / 'nav2_params.yaml'
+    params_path.write_text(yaml.safe_dump(params))
+
+    use_sim_time = str(settings['use_sim_time']).lower()
+    share = get_package_share_directory
     return actions + [
         IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(str(rover_launch)),
-            launch_arguments={
-                'map': str(map_path),
-                'use_localization': settings['use_localization'],
-                'use_localplan': settings['use_localplan'],
-                'use_sim_time': str(settings['use_sim_time']).lower(),
-                'use_rviz': str(settings['use_rviz']).lower(),
-            }.items(),
+            PythonLaunchDescriptionSource(str(Path(share('ugv_bringup')) / 'launch' / 'bringup_lidar.launch.py')),
+            launch_arguments={'use_rviz': str(settings['use_rviz']).lower(), 'rviz_config': 'nav_2d'}.items(),
         ),
-        TimerAction(period=15.0, actions=[ExecuteProcess(cmd=[
-            'ros2', 'topic', 'pub', '--times', '5', '-r', '1', '/initialpose',
-            'geometry_msgs/msg/PoseWithCovarianceStamped',
-            f"{{header: {{frame_id: map}}, pose: {{pose: {{position: {{x: {x}, y: {y}}}, "
-            f"orientation: {{z: {math.sin(yaw / 2)}, w: {math.cos(yaw / 2)}}}}}, "
-            f"covariance: [0.01,0,0,0,0,0, 0,0.01,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.02]}}}}",
-        ])]),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(Path(share('nav2_bringup')) / 'launch' / 'bringup_launch.py')),
+            launch_arguments={'map': str(map_path), 'params_file': str(params_path),
+                              'use_sim_time': use_sim_time}.items(),
+        ),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(
+            str(Path(share('robot_pose_publisher')) / 'launch' / 'robot_pose_publisher_launch.py'))),
     ]
 
 

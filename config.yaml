@@ -26,11 +26,12 @@ mapping:  # LiDAR mapping settings
     occupied_thresh: 0.65  # Occupied-cell cutoff when saving
 
 navigation:  # Rover navigation settings
-  use_localization: amcl  # Localization method
-  use_localplan: dwa  # Local planner choice
   use_sim_time: false  # Use the ROS clock topic
   use_rviz: false  # Launch RViz with Nav2
   initial_pose: [3.395, -0.475, 90.0]  # AMCL start pose at the maze entrance: x, y (m), yaw (deg)
+  speed:  # Path following limits (AMCL localization, rotation shim + Regulated Pure Pursuit)
+    linear: 0.25  # Forward speed (m/s)
+    angular: 0.7  # Turn speed, also in-place rotation (rad/s)
   recorder:  # Path recording settings
     map_topic: /map  # Occupancy grid to plot
     plan_topic: /plan  # Nav2 planned path topic
@@ -43,7 +44,7 @@ route_planning:  # Saved-map planning settings
     free_thresh: 0.19  # Free cutoff, keeps gray unknown
     occupied_thresh: 0.65  # Occupied cutoff when loading
   start: [3.395, -0.475]  # Red marker in map coordinates (m)
-  goal: [1.195, -0.225]  # Blue marker in map coordinates (m)
+  goal: [1.0, 3.8]  # Top-left corner inside the maze in map coordinates (m)
   robot_width_m: 0.26  # Circular footprint diameter (m)
   clearance_m: 0.04  # Extra distance from obstacles (m)
   soft_cost_weight: 2.0  # Penalty for high-cost cells
