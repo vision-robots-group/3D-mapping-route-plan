@@ -45,7 +45,19 @@ def load_points(config):
     return points
 
 
+def densify(points, spacing=0.025):
+    # Regulated Pure Pursuit prunes the path to its closest pose and picks the carrot from the
+    # remaining poses, so long straight segments stored as two endpoints must be resampled.
+    dense = [points[0]]
+    for start, end in zip(points, points[1:]):
+        steps = max(1, math.ceil(math.dist(start, end) / spacing))
+        dense.extend((start[0] + (end[0] - start[0]) * k / steps,
+                      start[1] + (end[1] - start[1]) * k / steps) for k in range(1, steps + 1))
+    return dense
+
+
 def make_path(points, stamp):
+    points = densify(points)
     path = PathMsg()
     path.header.frame_id = 'map'
     path.header.stamp = stamp

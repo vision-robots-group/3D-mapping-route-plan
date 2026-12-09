@@ -1,2 +1,6 @@
 rosbags/*
 maps/2D/exp_*/
+build/
+install/
+log/
+__pycache__/

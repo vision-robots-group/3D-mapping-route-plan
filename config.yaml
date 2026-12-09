@@ -29,7 +29,7 @@ navigation:  # Rover navigation settings
   use_sim_time: false  # Use the ROS clock topic
   use_rviz: false  # Launch RViz with Nav2
   initial_pose: [3.395, -0.475, 90.0]  # AMCL start pose at the maze entrance: x, y (m), yaw (deg)
-  speed:  # Path following limits (AMCL localization, rotation shim + Regulated Pure Pursuit)
+  speed:  # Path following limits (AMCL localization, Regulated Pure Pursuit with rotate-to-heading)
     linear: 0.25  # Forward speed (m/s)
     angular: 0.7  # Turn speed, also in-place rotation (rad/s)
   recorder:  # Path recording settings

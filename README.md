@@ -55,6 +55,7 @@ EXP=$(python3 -c 'import yaml; print(yaml.safe_load(open("config.yaml"))["experi
 ssh -p 23 "root@$ROVER_IP" 'mkdir -p /home/ws/ugv_ws/session1_navigation/maps/2D'
 scp -P 23 config.yaml \
   src/2d_navigation_pkg/launch/navigation.launch.py \
+  src/2d_navigation_pkg/params/nav2_params.yaml \
   "root@$ROVER_IP:/home/ws/ugv_ws/session1_navigation/"
 scp -P 23 -r "maps/2D/$EXP" \
   "root@$ROVER_IP:/home/ws/ugv_ws/session1_navigation/maps/2D/"
@@ -140,7 +141,8 @@ read -rp 'Rover IP: ' ROVER_IP
 REMOTE=/home/ws/ugv_ws/session1_navigation
 MAP_DIR=maps/2D/maze_path_comparison
 ssh -p 23 "root@$ROVER_IP" "mkdir -p '$REMOTE/$MAP_DIR'"
-scp -P 23 config.yaml src/2d_navigation_pkg/launch/navigation.launch.py "root@$ROVER_IP:$REMOTE/"
+scp -P 23 config.yaml src/2d_navigation_pkg/launch/navigation.launch.py \
+  src/2d_navigation_pkg/params/nav2_params.yaml "root@$ROVER_IP:$REMOTE/"
 scp -P 23 "$MAP_DIR/maze.yaml" "$MAP_DIR/maze.png" "root@$ROVER_IP:$REMOTE/$MAP_DIR/"
 ssh -p 23 "root@$ROVER_IP"
 ```
