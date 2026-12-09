@@ -1,4 +1,3 @@
-import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -30,7 +29,7 @@ def launch_navigation(context):
         map_path = Path(temporary.name) / 'maze.yaml'
         map_path.write_text(yaml.safe_dump(metadata))
 
-    # Nav2 settings from the repo, with the start pose and speeds from config.yaml.
+    # Nav2 settings from the repo, with the speeds from config.yaml.
     # On the rover the launch file is copied next to nav2_params.yaml. In the repo it is under params/.
     here = Path(__file__).resolve().parent
     params_source = next((p for p in (here / 'nav2_params.yaml', here.parent / 'params' / 'nav2_params.yaml')
@@ -39,8 +38,6 @@ def launch_navigation(context):
         raise FileNotFoundError(f'nav2_params.yaml not found beside {here} or in {here.parent / "params"}')
     print(f'Using Nav2 parameters from {params_source}', flush=True)
     params = yaml.safe_load(params_source.read_text())
-    x, y, yaw = settings['initial_pose']
-    params['amcl']['ros__parameters']['initial_pose'] = {'x': float(x), 'y': float(y), 'z': 0.0, 'yaw': math.radians(yaw)}
     linear, angular = float(settings['speed']['linear']), float(settings['speed']['angular'])
     follow = params['controller_server']['ros__parameters']['FollowPath']
     follow['desired_linear_vel'] = linear

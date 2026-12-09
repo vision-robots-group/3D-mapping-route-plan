@@ -7,7 +7,7 @@ import signal
 import time
 
 from action_msgs.msg import GoalStatus
-from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import FollowPath
 from nav_msgs.msg import Path as PathMsg
 import rclpy
@@ -70,27 +70,6 @@ def make_path(points, stamp):
         pose.pose.orientation.w = math.cos(yaw / 2)
         path.poses.append(pose)
     return path
-
-
-def set_start_pose(node, pose):
-    publisher = node.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
-    deadline = time.monotonic() + 5.0
-    while publisher.get_subscription_count() == 0 and time.monotonic() < deadline:
-        rclpy.spin_once(node, timeout_sec=0.1)
-    message = PoseWithCovarianceStamped()
-    message.header.frame_id = 'map'
-    message.pose.pose.position.x, message.pose.pose.position.y = float(pose[0]), float(pose[1])
-    message.pose.pose.orientation.z = math.sin(math.radians(pose[2]) / 2)
-    message.pose.pose.orientation.w = math.cos(math.radians(pose[2]) / 2)
-    message.pose.covariance[0] = message.pose.covariance[7] = 0.01
-    message.pose.covariance[35] = 0.02
-    for _ in range(3):
-        message.header.stamp = node.get_clock().now().to_msg()
-        publisher.publish(message)
-        end = time.monotonic() + 0.5
-        while time.monotonic() < end:
-            rclpy.spin_once(node, timeout_sec=0.1)
-    print(f'Set AMCL start pose to {pose}.', flush=True)
 
 
 def check_start(node, start, tolerance):
@@ -167,7 +146,6 @@ def main():
     parser.add_argument('--config', type=Path, default=Path('config.yaml'))
     parser.add_argument('--execute', action='store_true', help='Send a live FollowPath goal')
     parser.add_argument('--start-tolerance', type=float, default=0.08, help='Maximum start position error (m)')
-    parser.add_argument('--keep-pose', action='store_true', help='Do not reset AMCL to navigation.initial_pose')
     parser.add_argument('--controller-id', default='FollowPath')
     parser.add_argument('--goal-checker-id', default='')
     args = parser.parse_args(remove_ros_args()[1:])
@@ -182,8 +160,6 @@ def main():
     node = rclpy.create_node('follow_path')
     try:
         if args.execute:
-            if not args.keep_pose:
-                set_start_pose(node, yaml.safe_load(args.config.read_text())['navigation']['initial_pose'])
             check_start(node, points[0], args.start_tolerance)
         path = make_path(points, node.get_clock().now().to_msg())
         publisher = node.create_publisher(PathMsg, '/planned_route', QoSProfile(
