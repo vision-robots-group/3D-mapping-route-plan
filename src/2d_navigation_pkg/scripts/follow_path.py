@@ -76,6 +76,7 @@ def check_start(node, start, tolerance):
     buffer = Buffer()
     listener = TransformListener(buffer, node)
     try:
+        age = None
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=0.2)
@@ -91,15 +92,21 @@ def check_start(node, start, tolerance):
             if error > tolerance:
                 raise RuntimeError(f'Rover is {error:.2f} m from the route start. Move it to the start and relocalize.')
             return
-        raise RuntimeError('No fresh map-to-base_footprint transform. Check AMCL and system clocks.')
+        if age is not None:
+            raise RuntimeError(f'Latest map-to-base_footprint TF age is {age:+.2f} s (expected -1 to 2 s). '
+                               'Check for live scan/odometry and matching clocks, or run the sender on the rover.')
+        for parent, child, hint in (
+            ('odom', 'base_footprint', 'Check rover bringup, odometry and ROS discovery.'),
+            ('map', 'odom', 'Check that AMCL is active, receives the live scan and has a 2D Pose Estimate.'),
+        ):
+            if not buffer.can_transform(parent, child, Time()):
+                raise RuntimeError(f'Missing {parent}-to-{child} TF. {hint}')
+        raise RuntimeError('No complete map-to-base_footprint TF. Check the rover TF tree.')
     finally:
         listener.unregister()
 
 
-def follow(node, path, controller_id, goal_checker_id):
-    client = ActionClient(node, FollowPath, '/follow_path')
-    if not client.wait_for_server(timeout_sec=10.0):
-        raise RuntimeError('No /follow_path action server. Check that the rover controller is active.')
+def follow(node, client, path, controller_id, goal_checker_id):
     request = FollowPath.Goal(path=path, controller_id=controller_id, goal_checker_id=goal_checker_id)
     interrupted = False
 
@@ -160,6 +167,9 @@ def main():
     node = rclpy.create_node('follow_path')
     try:
         if args.execute:
+            client = ActionClient(node, FollowPath, '/follow_path')
+            if not client.wait_for_server(timeout_sec=10.0):
+                raise RuntimeError('No /follow_path action server. Check the ROS domain, discovery and rover Nav2.')
             check_start(node, points[0], args.start_tolerance)
         path = make_path(points, node.get_clock().now().to_msg())
         publisher = node.create_publisher(PathMsg, '/planned_route', QoSProfile(
@@ -167,7 +177,7 @@ def main():
         publisher.publish(path)
         print(f'{len(points)} poses from {points[0]} to {points[-1]} in map (m).', flush=True)
         if args.execute:
-            return follow(node, path, args.controller_id, args.goal_checker_id)
+            return follow(node, client, path, args.controller_id, args.goal_checker_id)
         else:
             print('Preview on /planned_route. Press Ctrl+C to exit.', flush=True)
             rclpy.spin(node)

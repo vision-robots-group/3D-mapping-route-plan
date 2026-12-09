@@ -39,10 +39,11 @@ navigation:  # Rover navigation settings
 
 route_planning:  # Saved-map planning settings
   map: maps/2D/maze_path_comparison/maze.yaml  # Saved map metadata and image reference
+  maze_bounds: [0.32, -0.80, 4.87, 4.80]  # Blue box [min_x, min_y, max_x, max_y] in metres
   map_thresholds:  # Occupancy cutoffs when loading
     free_thresh: 0.19  # Free cutoff, keeps gray unknown
     occupied_thresh: 0.65  # Occupied cutoff when loading
-  start: [3.395, -0.475]  # Red marker in map coordinates (m)
+  start: [0.645, -0.125]  # One cell below the red marker for clearance (m)
   goal: [1.0, 3.8]  # Top-left corner inside the maze in map coordinates (m)
   robot_width_m: 0.26  # Circular footprint diameter (m)
   clearance_m: 0.04  # Extra distance from obstacles (m)

@@ -100,7 +100,7 @@ rviz2
 
 ### Plan and follow a smoothed Dijkstra route on the rover
 
-The planner reads `route_planning.map` from `config.yaml`. The default `maps/2D/maze_path_comparison/maze.yaml` describes the saved `maze.png`, including its origin and resolution. Edit `route_planning.start` and `route_planning.goal` as `[x, y]` in map-frame metres. The defaults are the red marker at `[3.395, -0.475]` and the blue marker at `[1.195, -0.225]`. The planner uses the centre of each selected map cell and reports an error if either cell is outside known free space or fails the clearance check.
+The planner reads the saved `maze.png` and its metadata from `route_planning.map` in `config.yaml`. It marks every cell outside `route_planning.maze_bounds` as occupied in a derived map and plans inside that boundary. The original rosbag map stays available. Edit `route_planning.start` and `route_planning.goal` as `[x, y]` in map-frame metres. The start is `[0.645, -0.125]`, one 5 cm cell below the red marker to meet the configured clearance. The goal remains `[1.0, 3.8]`. Place the rover at the planned start shown in RViz.
 
 **Laptop terminal 1 — Plan offline**
 
@@ -116,7 +116,7 @@ source install/setup.bash
 ros2 run route_planning_pkg plan_route.py
 ```
 
-This saves `planned_route.yaml` beside the map. Planning uses the configured obstacle inflation, clearance, soft costs, and smoothing directly on the saved image. Run the planning command again after changing the map or any route-planning setting. Keep this terminal for preview and execution.
+This saves `planned_route.yaml`, `maze_bounded.yaml`, and `maze_bounded.png` beside the original map. Nav2 uses the bounded map in both the planner and local collision costmaps. Run the planning command again after changing the map or any route-planning setting. Keep this terminal for preview and execution.
 
 **Laptop terminal 2 — Start the course container**
 
@@ -142,8 +142,10 @@ REMOTE=/home/ws/ugv_ws/session1_navigation
 MAP_DIR=maps/2D/maze_path_comparison
 ssh -p 23 "root@$ROVER_IP" "mkdir -p '$REMOTE/$MAP_DIR'"
 scp -P 23 config.yaml src/2d_navigation_pkg/launch/navigation.launch.py \
-  src/2d_navigation_pkg/params/nav2_params.yaml "root@$ROVER_IP:$REMOTE/"
-scp -P 23 "$MAP_DIR/maze.yaml" "$MAP_DIR/maze.png" "root@$ROVER_IP:$REMOTE/$MAP_DIR/"
+  src/2d_navigation_pkg/params/{nav2_params.yaml,fastdds_udp.xml} \
+  src/2d_navigation_pkg/scripts/follow_path.py "root@$ROVER_IP:$REMOTE/"
+scp -P 23 "$MAP_DIR"/{maze.yaml,maze.png,maze_bounded.yaml,maze_bounded.png,planned_route.yaml} \
+  "root@$ROVER_IP:$REMOTE/$MAP_DIR/"
 ssh -p 23 "root@$ROVER_IP"
 ```
 
@@ -155,10 +157,12 @@ source /home/ws/ugv_ws/install/setup.bash
 read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
 export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0 UGV_MODEL=ugv_rover LDLIDAR_MODEL=ld19
 cd /home/ws/ugv_ws/session1_navigation
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/fastdds_udp.xml"
+ros2 daemon stop
 ros2 launch "$PWD/navigation.launch.py" planning_thresholds:=true
 ```
 
-This loads the configured map and occupancy thresholds used by the planner. If you select a different map, copy its YAML and referenced image to the corresponding location and restart the rover launch.
+The Fast DDS profile uses UDP so Fast DDS does not try to open the shared-memory port. Apply the profile before launching ROS processes on both hosts. Recopy the generated map and restart Nav2 if the boundary or source map changes.
 
 **Laptop terminal 1 — Preview the planned route**
 
@@ -167,6 +171,9 @@ Enter the same ROS domain ID and check that `/follow_path` has an action server.
 ```bash
 read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
 export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/src/2d_navigation_pkg/params/fastdds_udp.xml"
+ros2 daemon stop
 ros2 action info /follow_path
 ros2 run navigation_2d_pkg follow_path.py
 ```
@@ -174,13 +181,38 @@ ros2 run navigation_2d_pkg follow_path.py
 **Laptop terminal 4 — Localize in RViz**
 
 ```bash
+cd ~/3D-mapping-route-plan
 source /opt/ros/humble/setup.bash
 read -rp 'Rover ROS domain: ' ROS_DOMAIN_ID
 export ROS_DOMAIN_ID ROS_LOCALHOST_ONLY=0
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/src/2d_navigation_pkg/params/fastdds_udp.xml"
 rviz2
 ```
 
 Set the fixed frame to `map`. Add **Map** on `/map` and **Path** on `/planned_route` with **Transient Local** durability. Add **LaserScan** on `/scan` with **Best Effort** reliability. Place the rover at the physical start, facing the first route segment. Set **2D Pose Estimate** at that pose and verify that the live scan lines up with the maze walls and the displayed route has room for the rover.
+
+#### If the sender reports a discovery or TF error
+
+Run these in a fresh shell in the rover container with the same ROS environment, domain and UDP profile as the Nav2 launch. Press Ctrl+C after each `tf2_echo` check reports a live transform.
+
+```bash
+ros2 action info /follow_path
+ros2 lifecycle get /amcl
+ros2 topic hz /scan
+ros2 run tf2_ros tf2_echo odom base_footprint
+ros2 run tf2_ros tf2_echo map odom
+ros2 run tf2_ros tf2_echo map base_footprint
+```
+
+If rover-side discovery works and the laptop cannot see the action or scan, check the laptop's domain and WSL networking. If `odom → base_footprint` is missing on the rover, check rover bringup and odometry. If `map → odom` is missing, verify AMCL is active and receiving live scans, then send **2D Pose Estimate** again. If the TF exists but the sender reports an out-of-range timestamp, compare `date -u +%s` on both hosts. A sender running on the rover uses the same system clock as Nav2.
+
+Once the rover is localized and the route has been checked, you can execute from that same container shell if the laptop DDS link or clock is unreliable. The transfer above supplies the Python sender, its config, and the saved route. For start or goal changes, recopy the config and route before using this command again.
+
+```bash
+cd /home/ws/ugv_ws/session1_navigation
+python3 follow_path.py --execute
+```
 
 **Laptop terminal 1 — Execute**
 

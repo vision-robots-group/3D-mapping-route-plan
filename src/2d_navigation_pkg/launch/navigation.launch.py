@@ -16,16 +16,24 @@ def launch_navigation(context):
     settings = project['navigation']
     override = LaunchConfiguration('map').perform(context)
     planning_thresholds = LaunchConfiguration('planning_thresholds').perform(context) == 'true'
+    planning = project['route_planning']
+    bounds = planning.get('maze_bounds') if planning_thresholds else None
     map_path = (Path(override).expanduser().resolve() if override
                 else config.parent / 'maps' / '2D' / project['experiments']['exp_name'] / 'maze.yaml')
     temporary = TemporaryDirectory(prefix='maze-navigation-')
     actions = [RegisterEventHandler(OnShutdown(on_shutdown=[OpaqueFunction(function=lambda _: temporary.cleanup())]))]
     if planning_thresholds:
         if not override:
-            map_path = config.parent / project['route_planning']['map']
+            map_path = config.parent / planning['map']
+            if bounds is not None:
+                map_path = map_path.with_name('maze_bounded.yaml')
+                if not map_path.is_file():
+                    raise FileNotFoundError('Copy maze_bounded.yaml and maze_bounded.png from plan_route.py.')
         metadata = yaml.safe_load(map_path.read_text())
+        if bounds is not None and metadata.get('maze_bounds') != bounds:
+            raise ValueError('The map bounds changed. Run plan_route.py and copy the new bounded map.')
         metadata['image'] = str(map_path.parent / Path(metadata['image']).expanduser())
-        metadata.update(project['route_planning']['map_thresholds'])
+        metadata.update(planning['map_thresholds'])
         map_path = Path(temporary.name) / 'maze.yaml'
         map_path.write_text(yaml.safe_dump(metadata))
 
@@ -38,6 +46,12 @@ def launch_navigation(context):
         raise FileNotFoundError(f'nav2_params.yaml not found beside {here} or in {here.parent / "params"}')
     print(f'Using Nav2 parameters from {params_source}', flush=True)
     params = yaml.safe_load(params_source.read_text())
+    if bounds is not None:
+        local = params['local_costmap']['local_costmap']['ros__parameters']
+        local['plugins'] = ['obstacle_layer', 'static_layer', 'inflation_layer']
+        local['use_maximum'] = True
+        local['static_layer']['map_topic'] = '/map'
+        local['robot_radius'] = float(planning['robot_width_m']) / 2
     linear, angular = float(settings['speed']['linear']), float(settings['speed']['angular'])
     follow = params['controller_server']['ros__parameters']['FollowPath']
     follow['desired_linear_vel'] = linear

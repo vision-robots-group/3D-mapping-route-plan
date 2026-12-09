@@ -75,12 +75,30 @@ def main():
             raise ValueError('The saved map must be axis-aligned and trinary.')
         image_path = map_path.parent / metadata['image']
         with Image.open(image_path) as image:
-            gray = np.asarray(image.convert('L'), dtype=float)[::-1] / 255.0
+            pixels = np.array(image.convert('L'))[::-1]
+        bounds = settings.get('maze_bounds')
+        if bounds is not None:
+            min_x, min_y, max_x, max_y = map(float, bounds)
+            if not all(map(math.isfinite, (min_x, min_y, max_x, max_y))) or not (
+                    min_x < max_x and min_y < max_y):
+                raise ValueError('maze_bounds must be finite and ordered [min_x, min_y, max_x, max_y].')
+            h, w = pixels.shape
+            x = ox + (np.arange(w) + 0.5) * resolution
+            y = oy + (np.arange(h) + 0.5) * resolution
+            inside = ((y >= min_y) & (y <= max_y))[:, None] & ((x >= min_x) & (x <= max_x))
+            pixels[~inside] = 255 if metadata['negate'] else 0
+        gray = pixels / 255.0
         occupancy = gray if metadata['negate'] else 1 - gray
         thresholds = settings['map_thresholds']
         free = occupancy < thresholds['free_thresh']
         occupied = occupancy > thresholds['occupied_thresh']
         points = plan_route(free, occupied, (ox, oy), resolution, settings)
+        if bounds is not None:
+            bounded_image = map_path.with_name('maze_bounded.png')
+            Image.fromarray(pixels[::-1]).save(bounded_image)
+            bounded_metadata = dict(metadata, image=bounded_image.name, maze_bounds=bounds)
+            bounded_metadata.update(thresholds)
+            map_path.with_name('maze_bounded.yaml').write_text(yaml.safe_dump(bounded_metadata))
         output = map_path.with_name('planned_route.yaml')
         output.write_text(yaml.safe_dump({
             'settings': settings,
